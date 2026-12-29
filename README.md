@@ -38,6 +38,8 @@ The live Webflow site got an SEO pass on 2026-10-24 after these pages were draft
 
 The homepage and Contact consultation forms post to `/api/consultation` (`netlify/functions/consultation.mjs`, logic in `netlify/lib/consultation.mjs`). It upserts the contact into Beautiful Blinds & Shades' GoHighLevel, then adds the tag `website lead` (the trigger of GHL's "Form Submission bbs" workflow; `google_landing_page` is for the go. landing page only), plus `sms-transactional-opt-in` when the optional, unticked text-message box was ticked, then a note with the page, treatment, project text and a dated text-message choice. The browser shows the thank-you card and sends one GA4 `generate_lead` only after the lead is confirmed and tagged. GA4 (G-TBE6JC5ZYG) loads on www.beautifulblindsandshades.com only.
 
+The same confirmed lead is also sent to Google Ads (AW-18483436683, action "SS - Submit Lead Forms"), because the go. landing page links here and an ad visitor may finish on this site. The transaction id, `lead_<GHL contact id>`, is the one the landing page uses, so one person counts once. Only the email goes with it (hashed by Google's tag), never the phone. The Ads tag loads after a confirmed lead and on the production host only.
+
 Netlify environment variables (never committed): `GHL_PRIVATE_TOKEN` (a BBS private integration with contacts write access, secret) and `GHL_LOCATION_ID`. Functions read them at deploy time, so redeploy after changing them. `node --test tests/*.test.mjs` runs the tests; Netlify runs them as the build command.
 
 ### Cloudflare Turnstile

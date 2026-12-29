@@ -40,8 +40,39 @@ test('script.js posts to the function and reports one generate_lead, only after 
   assert.ok(script.includes("fetch('/api/consultation'"));
   assert.equal(script.match(/'generate_lead'/g).length, 1);
   const handler = script.slice(script.indexOf("consultationForm?.addEventListener('submit'"));
-  assert.ok(handler.indexOf("result.success !== true") < handler.indexOf('reportLead()'));
+  assert.ok(handler.indexOf("result.success !== true") < handler.indexOf('reportLead(result.contactId, payload.email)'));
   assert.doesNotMatch(script, /This preview does not send requests/);
+});
+
+// Runs the real reportLead() from script.js against a recording gtag.
+function runReportLead(gtag, ...args) {
+  const script = read('script.js');
+  const start = script.indexOf("const ADS_ID = ");
+  const source = script.slice(start, script.indexOf('\n}\n', start) + 3);
+  new Function('window', 'location', 'args', `${source}; reportLead(...args);`)({gtag}, {pathname: '/contact'}, args);
+}
+
+test('a confirmed lead is one Google Ads conversion, matching the landing page, with the email alone', () => {
+  const calls = [];
+  runReportLead((...args) => calls.push(args), 'abc123', ' Jane@Example.com ');
+  assert.deepEqual(calls, [
+    ['event', 'generate_lead', {send_to: 'G-TBE6JC5ZYG', form_name: 'website_consultation_form', page_path: '/contact'}],
+    ['config', 'AW-18483436683', {send_page_view: false}],
+    ['event', 'conversion', {send_to: 'AW-18483436683/KcYjCIqetaIdEIu5y-1E', transaction_id: 'lead_abc123', user_data: {email: 'jane@example.com'}}],
+  ]);
+});
+
+test('without a contact id there is no Ads conversion, and a missing or broken tag never throws', () => {
+  const calls = [];
+  runReportLead((...args) => calls.push(args), undefined, 'jane@example.com');
+  assert.deepEqual(calls.map(call => call[1]), ['generate_lead']);
+  assert.doesNotThrow(() => runReportLead(undefined, 'abc123', 'jane@example.com'));
+  assert.doesNotThrow(() => runReportLead(() => { throw new Error('blocked'); }, 'abc123', 'jane@example.com'));
+});
+
+test('only this client\'s Google Ads account appears, and no page loads it up front', () => {
+  assert.deepEqual([...new Set(read('script.js').match(/AW-\d+/g))], ['AW-18483436683']);
+  for (const [page, html] of Object.entries(forms)) assert.doesNotMatch(html, /AW-\d+/, page);
 });
 
 test('GA4 loads on the production host only', () => {

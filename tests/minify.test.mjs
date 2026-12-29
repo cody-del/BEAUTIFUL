@@ -24,7 +24,7 @@ test('the minified script.js keeps its page globals, form endpoint, Turnstile an
   for (const name of ['menuButton', 'navigation', 'TURNSTILE_LIVE_HOSTS', 'TURNSTILE_SITE_KEY', 'consultationForm', 'CALL_US']) {
     assert.match(script, new RegExp(`\\b${name}=`), `${name} must keep its name`);
   }
-  for (const text of ['"/api/consultation"', 'onTurnstileLoad', 'generate_lead', '??=']) {
+  for (const text of ['"/api/consultation"', 'onTurnstileLoad', 'generate_lead', 'AW-18483436683', 'KcYjCIqetaIdEIu5y-1E', '??=']) {
     assert.ok(script.includes(text), `minified script.js lost ${text}`);
   }
 });
