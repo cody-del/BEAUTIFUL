@@ -192,9 +192,22 @@ function validateConsultationField(input) {
 // One GA4 generate_lead per lead GHL confirmed, sent to GA4 only. gtag exists on
 // the production host alone (see the head of index.html). No name, email or phone
 // goes to Google Analytics. Tracking must never hold up or break the form.
-function reportLead() {
+//
+// The same lead also goes to Google Ads as "SS - Submit Lead Forms", the action the
+// go. landing page uses, for visitors who click an ad there and finish here. Google
+// Ads counts it only when the browser holds a recent ad click. The transaction id is
+// the landing page's too, so one person who sends both forms counts once. The Ads tag
+// loads only now, so visitors who send no form never get it. user_data sits on this
+// one event, not in gtag('set'), to keep it out of Google Analytics; it is the email
+// alone, because the privacy policy says mobile numbers are not shared for marketing.
+const ADS_ID = 'AW-18483436683';
+function reportLead(contactId, email) {
   try {
-    if (typeof window.gtag === 'function') window.gtag('event', 'generate_lead', {send_to: 'G-TBE6JC5ZYG', form_name: 'website_consultation_form', page_path: location.pathname});
+    if (typeof window.gtag !== 'function') return;
+    window.gtag('event', 'generate_lead', {send_to: 'G-TBE6JC5ZYG', form_name: 'website_consultation_form', page_path: location.pathname});
+    if (!contactId) return;
+    window.gtag('config', ADS_ID, {send_page_view: false});
+    window.gtag('event', 'conversion', {send_to: `${ADS_ID}/KcYjCIqetaIdEIu5y-1E`, transaction_id: `lead_${contactId}`, user_data: {email: email.trim().toLowerCase()}});
   } catch {
     // A blocked or broken tag skips the event; the lead is already in GHL.
   }
@@ -247,7 +260,7 @@ consultationForm?.addEventListener('submit', async (event) => {
     });
     const result = await response.json();
     if (!response.ok || result.success !== true) throw new Error(result.error || CALL_US);
-    reportLead();
+    reportLead(result.contactId, payload.email);
     consultationForm.hidden = true;
     consultationForm.reset();
     consultationSuccess.hidden = false;
