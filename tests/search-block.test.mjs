@@ -51,3 +51,18 @@ test('no generated page has a title that duplicates its H1', () => {
     assert.notEqual(plain(title[1]), plain(h1[1]), `${file}: <title> duplicates the H1`);
   }
 });
+
+// build_pages.add_faq_schema reads the questions from the page's own FAQ section, so the
+// markup has to repeat the visible questions and answers word for word.
+test('FAQ markup repeats the questions and answers the page shows', () => {
+  const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+  for (const file of ['services/blind-shade-repair.html', 'services/blind-and-shade-cleaning.html', 'products/plantation-shutters.html']) {
+    const html = readFileSync(new URL(file, dist), 'utf8');
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
+    const faq = blocks.filter((block) => block['@type'] === 'FAQPage');
+    assert.equal(faq.length, 1, `${file}: one FAQPage block`);
+    const shown = [...html.match(/<section class="section faq\b[\s\S]*?<\/section>/)[0].matchAll(/<details><summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)];
+    assert.ok(shown.length > 0, `${file}: has visible questions`);
+    assert.deepEqual(faq[0].mainEntity.map((item) => [item.name, item.acceptedAnswer.text]), shown.map((match) => [plain(match[1]), plain(match[2])]), file);
+  }
+});

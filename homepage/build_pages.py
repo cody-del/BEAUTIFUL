@@ -303,6 +303,29 @@ def add_service_schema(route, html):
     return html.replace('</head>', '<script type="application/ld+json">' + json.dumps(node, ensure_ascii=False) + '</script>\n</head>', 1)
 
 
+# Pages whose visible questions are also described to search engines and AI tools as FAQ markup.
+FAQ_SCHEMA_PAGES = ('/services/blind-shade-repair', '/services/blind-and-shade-cleaning', '/products/plantation-shutters')
+
+
+def add_faq_schema(route, html):
+    """Add FAQPage markup that repeats the page's visible questions and answers word for word.
+
+    The questions are read from the finished page's own FAQ section, so the
+    markup cannot say anything the page does not show.
+    """
+    if route not in FAQ_SCHEMA_PAGES:
+        return html
+    section = re.search(r'<section class="section faq\b.*?</section>', html, re.S)
+    pairs = re.findall(r'<details><summary>(.*?)</summary>(.*?)</details>', section[0], re.S) if section else []
+    if not pairs:
+        raise SystemExit(f'{route}: no questions found for the FAQ markup')
+    text = lambda value: unescape(' '.join(re.sub(r'<[^>]+>', ' ', value).split()))
+    node = {'@context': 'https://schema.org', '@type': 'FAQPage', '@id': LIVE + route + '#faq', 'mainEntity': [
+        {'@type': 'Question', 'name': text(question), 'acceptedAnswer': {'@type': 'Answer', 'text': text(answer)}}
+        for question, answer in pairs]}
+    return html.replace('</head>', '<script type="application/ld+json">' + json.dumps(node, ensure_ascii=False).replace('</', '<\\/') + '</script>\n</head>', 1)
+
+
 LIVE_ARTICLES = ROOT / 'pages' / 'live-articles'
 
 
@@ -353,6 +376,7 @@ if __name__ == '__main__':
     for output, rendered in [(page_file('/products/' + slug), render_category(slug)) for slug in CATEGORIES] + [(page_file('/services/' + slug), render_category(slug, service=True)) for slug in SERVICES] + [(page_file('/contact'), render_contact()), (page_file(ABOUT['route']), render_about())] + [(page_file('/' + slug), render_legal(slug)) for slug in LEGAL] + list(blog_outputs(HOME)) + list(subproduct_outputs(HOME, shared_paths)) + list(location_outputs(HOME, shared_paths)) + [(DIST / '404.html', render_not_found())]:
         rendered = localize_service_links(localize_locations(localize(rendered)))
         rendered = add_live_article(route_of(output), add_service_schema(route_of(output), apply_distinct_title(apply_live_metadata(route_of(output), rendered))))
+        rendered = add_faq_schema(route_of(output), rendered)
         if args.check:
             if not output.exists() or output.read_text() != rendered:
                 raise SystemExit(f'{output} is stale. Run python3 homepage/build_pages.py')
