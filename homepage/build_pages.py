@@ -303,22 +303,26 @@ def add_service_schema(route, html):
     return html.replace('</head>', '<script type="application/ld+json">' + json.dumps(node, ensure_ascii=False) + '</script>\n</head>', 1)
 
 
-# Pages whose visible questions are also described to search engines and AI tools as FAQ markup.
-FAQ_SCHEMA_PAGES = ('/services/blind-shade-repair', '/services/blind-and-shade-cleaning', '/products/plantation-shutters')
+# Every page that shows a question-and-answer section also describes it to search engines
+# and AI tools as FAQ markup. This finds the block again, so a rebuild replaces it (the home
+# page is rebuilt from its own output).
+FAQ_SCHEMA_BLOCK = re.compile(r'<script type="application/ld\+json">\{"@context": "https://schema\.org", "@type": "FAQPage".*?</script>\n', re.S)
 
 
 def add_faq_schema(route, html):
     """Add FAQPage markup that repeats the page's visible questions and answers word for word.
 
     The questions are read from the finished page's own FAQ section, so the
-    markup cannot say anything the page does not show.
+    markup cannot say anything the page does not show. Pages without that
+    section (blog posts, About, Contact, legal pages) get no FAQ markup.
     """
-    if route not in FAQ_SCHEMA_PAGES:
-        return html
+    html = FAQ_SCHEMA_BLOCK.sub('', html)
     section = re.search(r'<section class="section faq\b.*?</section>', html, re.S)
-    pairs = re.findall(r'<details><summary>(.*?)</summary>(.*?)</details>', section[0], re.S) if section else []
-    if not pairs:
-        raise SystemExit(f'{route}: no questions found for the FAQ markup')
+    if not section:
+        return html
+    pairs = re.findall(r'<details(?: open)?><summary>(.*?)</summary>(.*?)</details>', section[0], re.S)
+    if not pairs or len(pairs) != section[0].count('<details'):
+        raise SystemExit(f'{route}: the FAQ section has questions the FAQ markup cannot read')
     text = lambda value: unescape(' '.join(re.sub(r'<[^>]+>', ' ', value).split()))
     node = {'@context': 'https://schema.org', '@type': 'FAQPage', '@id': LIVE + route + '#faq', 'mainEntity': [
         {'@type': 'Question', 'name': text(question), 'acceptedAnswer': {'@type': 'Answer', 'text': text(answer)}}
@@ -368,6 +372,7 @@ if __name__ == '__main__':
     from build_locations import outputs as location_outputs, localize as localize_locations
     updated_home = localize_service_links(localize_locations(localize(homepage_with_guides(HOME))))
     updated_home = apply_distinct_title(apply_live_metadata('/', updated_home))
+    updated_home = add_faq_schema('/', updated_home)
     if args.check and updated_home != HOME:
         raise SystemExit('Homepage guides or metadata are stale. Run python3 homepage/build_pages.py')
     if not args.check:

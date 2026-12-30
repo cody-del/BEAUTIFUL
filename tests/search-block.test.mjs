@@ -53,16 +53,30 @@ test('no generated page has a title that duplicates its H1', () => {
 });
 
 // build_pages.add_faq_schema reads the questions from the page's own FAQ section, so the
-// markup has to repeat the visible questions and answers word for word.
+// markup has to repeat the visible questions and answers word for word, on every page that
+// shows that section and on no other page.
 test('FAQ markup repeats the questions and answers the page shows', () => {
   const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
-  for (const file of ['services/blind-shade-repair.html', 'services/blind-and-shade-cleaning.html', 'products/plantation-shutters.html']) {
+  const files = readdirSync(dist, { recursive: true }).filter((file) => file.endsWith('.html'));
+  let marked = 0;
+  for (const file of files) {
     const html = readFileSync(new URL(file, dist), 'utf8');
     const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
     const faq = blocks.filter((block) => block['@type'] === 'FAQPage');
+    const section = html.match(/<section class="section faq\b[\s\S]*?<\/section>/);
+    if (!section) {
+      assert.equal(faq.length, 0, `${file}: no FAQ section, so no FAQPage block`);
+      continue;
+    }
     assert.equal(faq.length, 1, `${file}: one FAQPage block`);
-    const shown = [...html.match(/<section class="section faq\b[\s\S]*?<\/section>/)[0].matchAll(/<details><summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)];
+    const shown = [...section[0].matchAll(/<details(?: open)?><summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)];
     assert.ok(shown.length > 0, `${file}: has visible questions`);
+    assert.equal(shown.length, section[0].split('<details').length - 1, `${file}: every visible question is read`);
     assert.deepEqual(faq[0].mainEntity.map((item) => [item.name, item.acceptedAnswer.text]), shown.map((match) => [plain(match[1]), plain(match[2])]), file);
+    marked += 1;
+  }
+  assert.ok(marked >= 39, `pages with FAQ markup: ${marked}`);
+  for (const file of ['index.html', 'services/blind-shade-repair.html', 'products/blinds.html', 'location/beautiful-blinds-and-shades-service-area.html']) {
+    assert.match(readFileSync(new URL(file, dist), 'utf8'), /"@type": "FAQPage"/, file);
   }
 });
