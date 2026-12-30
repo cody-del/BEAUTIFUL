@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
+import {AD_CLICK_KEYS} from '../netlify/lib/consultation.mjs';
 
 const dist = new URL('../homepage/dist/', import.meta.url);
 const read = path => readFileSync(new URL(path, dist), 'utf8');
@@ -42,6 +43,28 @@ test('script.js posts to the function and reports one generate_lead, only after 
   const handler = script.slice(script.indexOf("consultationForm?.addEventListener('submit'"));
   assert.ok(handler.indexOf("result.success !== true") < handler.indexOf('reportLead(result.contactId, payload.email)'));
   assert.doesNotMatch(script, /This preview does not send requests/);
+});
+
+// Runs the real readAdClick() from script.js for one page view.
+function runReadAdClick(search, sessionStorage) {
+  const script = read('script.js');
+  const start = script.indexOf('const AD_CLICK_KEYS = ');
+  return new Function('location', 'sessionStorage', `${script.slice(start, script.indexOf('\n}\n', start) + 3)}; return adClick;`)({search}, sessionStorage);
+}
+
+test('the ad values are kept for the visit, replaced by a newer ad link, and sent with the form', () => {
+  const items = new Map();
+  const session = {getItem: key => items.get(key) ?? null, setItem: (key, value) => items.set(key, value)};
+  const known = Object.fromEntries(AD_CLICK_KEYS.map(key => [key, `${key}-1`]));
+  assert.deepEqual(runReadAdClick(`?${new URLSearchParams({...known, email: 'jane@example.com'})}`, session), known);
+  assert.deepEqual(runReadAdClick('', session), known);
+  assert.deepEqual(runReadAdClick('?wbraid=second', session), {wbraid: 'second'});
+  assert.deepEqual(runReadAdClick('?page=2', session), {wbraid: 'second'});
+  const blocked = {getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }};
+  assert.deepEqual(runReadAdClick('?gclid=1', blocked), {gclid: '1'});
+  assert.deepEqual(runReadAdClick('', blocked), {});
+  assert.deepEqual(runReadAdClick('', {getItem: () => 'broken JSON'}), {});
+  assert.ok(read('script.js').includes('payload.adClick = adClick;'));
 });
 
 // Runs the real reportLead() from script.js against a recording gtag.

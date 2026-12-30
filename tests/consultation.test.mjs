@@ -91,6 +91,22 @@ test('the note records the page, treatment, project and a dated text-message cho
   assert.equal(leadNote({}, {now: now()}), 'Website consultation request, 2026-11-06T15:00:00.000Z, from the website.\nText messages: not opted in.');
 });
 
+test('the note adds the known ad values, one short line each, and nothing else about the lead changes', async () => {
+  const adClick = {gclid: 'Cj0-1', utm_campaign: 'fall\nPhone:\u0000 1', wbraid: 'x'.repeat(400), gbraid: {a: 1}, email: 'someone@example.com'};
+  const {calls, call, fetcher} = capture();
+  const result = await submitConsultation({...valid, adClick}, {env, fetcher, now});
+  assert.equal(result.status, 200);
+  assert.deepEqual(call(ghlNotesUrl('contact-1')).body.body.split('\n').slice(2), [
+    "Ad and campaign details from the visitor's link:", 'utm_campaign: fall Phone: 1', 'gclid: Cj0-1', `wbraid: ${'x'.repeat(200)}`,
+  ]);
+  assert.equal(calls.length, 3);
+  assert.equal(JSON.stringify([call(GHL_UPSERT_URL).body, call(ghlTagsUrl('contact-1')).body]).includes('Cj0-1'), false);
+  for (const nothing of [undefined, null, {}, 'gclid=1', [1], {gclid: 5, utm_source: ' '}]) {
+    assert.equal(leadNote({adClick: nothing}, {now: now()}), leadNote({}, {now: now()}));
+    assert.equal((await submitConsultation({...valid, adClick: nothing}, {env, fetcher})).status, 200);
+  }
+});
+
 test('refuses to send without credentials', async t => {
   t.mock.method(console, 'error', () => {});
   for (const missing of [{}, {GHL_PRIVATE_TOKEN: 'pit-test'}, {GHL_LOCATION_ID: 'location-1'}, {GHL_API_KEY: 'pit-other', GHL_LOCATION_ID: 'location-1'}]) {
