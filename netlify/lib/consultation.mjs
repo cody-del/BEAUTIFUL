@@ -31,8 +31,23 @@ const PHONE = '(260) 222-6467';
 // The pattern zod's z.string().email() accepts, as on the landing page.
 export const EMAIL = /^(?!\.)(?!.*\.\.)([A-Z0-9_'+\-.]*)[A-Z0-9_+-]@([A-Z0-9][A-Z0-9-]*\.)+[A-Z]{2,}$/i;
 
+// The only values taken from an ad visitor's page address. Google sends gbraid or wbraid
+// instead of gclid for some iPhone clicks.
+export const AD_CLICK_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid'];
+
+// Each known value as one short line of plain text: anyone can write an address. Anything else
+// is left out, and never refuses the lead.
+function adClickLines(adClick) {
+  if (!adClick || typeof adClick !== 'object') return [];
+  return AD_CLICK_KEYS.flatMap(key => {
+    if (typeof adClick[key] !== 'string') return [];
+    const value = adClick[key].replace(/[\s\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim().slice(0, 200);
+    return value ? [`${key}: ${value}`] : [];
+  });
+}
+
 // The note keeps what the contact fields can't: the treatment, the project text,
-// the page, and a dated record of the text-message choice.
+// the page, a dated record of the text-message choice, and the ad link's values.
 export function leadNote(data, {now = new Date()} = {}) {
   const lines = [`Website consultation request, ${now.toISOString()}, from ${data.page || 'the website'}.`];
   if (data.treatment) lines.push(`Interested in: ${data.treatment}`);
@@ -40,6 +55,8 @@ export function leadNote(data, {now = new Date()} = {}) {
   lines.push(data.smsOptIn === true
     ? 'Text messages: opted in (ticked the optional box agreeing to texts about this request: consultations, appointments, estimates, scheduling, project updates and customer service).'
     : 'Text messages: not opted in.');
+  const ad = adClickLines(data.adClick);
+  if (ad.length) lines.push("Ad and campaign details from the visitor's link:", ...ad);
   return lines.join('\n');
 }
 

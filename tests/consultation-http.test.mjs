@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {AD_CLICK_KEYS} from '../netlify/lib/consultation.mjs';
 import {createConsultationHandler, createRateLimiter} from '../netlify/lib/consultation-http.mjs';
 
 // These tests post without a Turnstile token; keep a build's real TURNSTILE_SECRET_KEY
@@ -20,9 +21,15 @@ test('HTTP guards reject invalid requests before forwarding', async () => {
     [new Request(`${origin}/api/consultation`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}), 403],
     [request('firstName=Jane', {'Content-Type': 'application/x-www-form-urlencoded'}), 415],
     [request('invalid json'), 400],
-    [request('x'.repeat(8193)), 413],
-    [request('{}', {'Content-Length': '8193'}), 413],
+    [request('x'.repeat(16385)), 413],
+    [request('{}', {'Content-Length': '16385'}), 413],
   ]) assert.equal((await handle(input)).status, status);
+});
+
+test('a full project note still fits next to the ad values and the Turnstile token', async () => {
+  const data = {project: 'é'.repeat(2000), adClick: Object.fromEntries(AD_CLICK_KEYS.map(key => [key, 'é'.repeat(200)])), 'cf-turnstile-response': 'x'.repeat(2048)};
+  const handle = createConsultationHandler(async () => ({status: 200, body: {}}), () => false, async () => true);
+  assert.equal((await handle(request(JSON.stringify(data)))).status, 200);
 });
 
 test('HTTP adapter preserves submission results and disables caching', async () => {

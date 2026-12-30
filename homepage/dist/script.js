@@ -1,3 +1,20 @@
+// The ad values this visit arrived with, kept in sessionStorage (this tab only, no cookie) so a
+// visitor who lands on one page and sends the form on another still carries them. A newer ad link
+// replaces them. netlify/lib/consultation.mjs checks them again and writes them in the lead's note.
+const AD_CLICK_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid'];
+const adClick = readAdClick();
+function readAdClick() {
+  const params = new URLSearchParams(location.search);
+  const found = Object.fromEntries(AD_CLICK_KEYS.filter((key) => params.get(key)).map((key) => [key, params.get(key).slice(0, 200)]));
+  try {
+    if (!Object.keys(found).length) return JSON.parse(sessionStorage.getItem('ad_click')) || {};
+    sessionStorage.setItem('ad_click', JSON.stringify(found));
+  } catch {
+    // Storage blocked or unreadable: this page's own address still counts.
+  }
+  return found;
+}
+
 const menuButton = document.querySelector('.menu-toggle');
 const navigation = document.querySelector('#navigation');
 const navTriggers = [...navigation.querySelectorAll('.nav-trigger')];
@@ -249,6 +266,7 @@ consultationForm?.addEventListener('submit', async (event) => {
     payload.smsOptIn = consultationForm.elements.smsOptIn?.checked === true;
     payload.elapsedMs = Math.round(performance.now());
     payload.page = location.pathname;
+    payload.adClick = adClick;
     payload['cf-turnstile-response'] = token;
     attempted = true;
     const response = await fetch('/api/consultation', {
